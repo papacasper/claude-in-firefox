@@ -48,9 +48,15 @@ async function copyStaticExtensionFiles() {
 async function writeNativeHostLauncher() {
   // Firefox's native-messaging manifest needs an absolute path to an executable; a tiny
   // shell wrapper lets us keep the real program in JavaScript.
-  const launcher = `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/native-host.js"\n`;
-  await writeFile("dist/native-host", launcher);
-  await chmod("dist/native-host", 0o755);
+  // On Windows Firefox runs the manifest path directly, so it must be a .cmd (not a sh script).
+  if (process.platform === "win32") {
+    const cmd = `@echo off\r\n"${process.execPath}" "%~dp0native-host.js"\r\n`;
+    await writeFile("dist/native-host.cmd", cmd);
+  } else {
+    const launcher = `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/native-host.js"\n`;
+    await writeFile("dist/native-host", launcher);
+    await chmod("dist/native-host", 0o755);
+  }
   await chmod("dist/native-host.js", 0o755);
   await chmod("dist/mcp-server.js", 0o755);
 }

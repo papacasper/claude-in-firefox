@@ -22,7 +22,9 @@ code or assets). Three programs, one TypeScript repo, bundled by esbuild into `d
 - `tests/` (vitest unit, jsdom for content modules, `FakeBridge` for tools, `fakes/fake-claude.mjs` +
   `FakeClaudeProcess` for the host's chat runner), `e2e/` (real headless Firefox via web-ext; the chat e2e
   points the host at the fake `claude` through `CLAUDE_IN_FIREFOX_CLAUDE_BIN`)
-- `scripts/check` gate, `scripts/setup` bootstrap, `scripts/e2e` end-to-end run,
+- `scripts/check` gate, `scripts/setup` bootstrap (`scripts/setup.ps1` on Windows: named pipe
+  `\\.\pipe\claude-in-firefox-<user>`, `dist\native-host.cmd`, HKCU registry key; platform-dependent
+  functions take a `platform` argument so tests cover both OSes from either host), `scripts/e2e` end-to-end run,
   `scripts/release <version>` (sign with AMO + GitHub Release with xpi and updates.json; `--dry-run` publishes nothing)
 
 ## Testing and shipping (dev-playbook)

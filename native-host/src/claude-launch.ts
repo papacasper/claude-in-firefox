@@ -3,7 +3,10 @@
 // claude-in-firefox MCP server, its tools pre-approved).
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { posix, win32 } from "node:path";
+
+/** Path helpers for the target platform, so results do not depend on the OS running the code. */
+const pathFor = (platform: NodeJS.Platform) => (platform === "win32" ? win32 : posix);
 
 export const CHAT_SYSTEM_PROMPT =
   "You are answering from the sidebar of the user's Firefox. The claude-in-firefox tools drive that same browser; every user message starts with the tab they are looking at, so use its tabId directly instead of asking which tab. Read the page with get_page_text or read_page before answering questions about it. The sidebar is narrow: keep answers short and avoid wide tables.";
@@ -51,6 +54,25 @@ export function buildClaudeArgs(options: ClaudeLaunchOptions): string[] {
 }
 
 /**
+ * First existing `<dir>/<name>` over the PATH entries. The Windows variable is spelled "Path"
+ * (Node's process.env is case-insensitive there, a copy of it is not).
+ * Example: findOnPath({ PATH: "/a:/b" }, "claude", (p) => p === "/b/claude", "linux") → "/b/claude"
+ */
+function findOnPath(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  exists: (path: string) => boolean,
+  platform: NodeJS.Platform,
+): string | undefined {
+  const { delimiter, join } = pathFor(platform);
+  return (env.PATH ?? env.Path ?? "")
+    .split(delimiter)
+    .filter(Boolean)
+    .map((dir) => join(dir, name))
+    .find(exists);
+}
+
+/**
  * The `claude` executable: CLAUDE_IN_FIREFOX_CLAUDE_BIN, else the first match on PATH, else
  * the places the installers use. Firefox started from a desktop launcher may have a shorter
  * PATH than a terminal, hence the fallbacks. Returns "claude" (and lets spawn fail with
@@ -60,16 +82,14 @@ export function resolveClaudeBinary(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
   home: string = homedir(),
+  platform: NodeJS.Platform = process.platform,
 ): string {
   if (env.CLAUDE_IN_FIREFOX_CLAUDE_BIN) return env.CLAUDE_IN_FIREFOX_CLAUDE_BIN;
-  const onPath = (env.PATH ?? "")
-    .split(delimiter)
-    .filter(Boolean)
-    .map((dir) => join(dir, "claude"))
-    .find(exists);
-  if (onPath) return onPath;
-  const fallbacks = [join(home, ".local/bin/claude"), join(home, ".claude/local/claude")];
-  return fallbacks.find(exists) ?? "claude";
+  // Windows: spawn() does not apply PATHEXT, so look for the real claude.exe.
+  const name = platform === "win32" ? "claude.exe" : "claude";
+  const { join } = pathFor(platform);
+  const fallbacks = [join(home, ".local/bin", name), join(home, ".claude/local", name)];
+  return findOnPath(env, name, exists, platform) ?? fallbacks.find(exists) ?? name;
 }
 
 /**
@@ -80,8 +100,11 @@ export function resolveClaudeBinary(
 export function chatWorkingDirectory(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
+  platform: NodeJS.Platform = process.platform,
 ): string {
-  const stateHome = env.XDG_STATE_HOME || join(home, ".local/state");
+  const { join } = pathFor(platform);
+  const windowsState = platform === "win32" ? env.LOCALAPPDATA : undefined;
+  const stateHome = env.XDG_STATE_HOME || windowsState || join(home, ".local/state");
   return join(stateHome, "claude-in-firefox", "chat");
 }
 

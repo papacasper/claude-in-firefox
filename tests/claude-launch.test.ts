@@ -44,19 +44,38 @@ describe("resolveClaudeBinary", () => {
   it("prefers the override, then PATH, then the installer locations, then plain claude", () => {
     const only = (path: string) => (candidate: string) => candidate === path;
     expect(
-      resolveClaudeBinary({ CLAUDE_IN_FIREFOX_CLAUDE_BIN: "/f/claude" }, () => false, "/h"),
+      resolveClaudeBinary(
+        { CLAUDE_IN_FIREFOX_CLAUDE_BIN: "/f/claude" },
+        () => false,
+        "/h",
+        "linux",
+      ),
     ).toBe("/f/claude");
-    expect(resolveClaudeBinary({ PATH: "/a:/b" }, only("/b/claude"), "/h")).toBe("/b/claude");
-    expect(resolveClaudeBinary({ PATH: "/a" }, only("/h/.local/bin/claude"), "/h")).toBe(
+    expect(resolveClaudeBinary({ PATH: "/a:/b" }, only("/b/claude"), "/h", "linux")).toBe(
+      "/b/claude",
+    );
+    expect(resolveClaudeBinary({ PATH: "/a" }, only("/h/.local/bin/claude"), "/h", "linux")).toBe(
       "/h/.local/bin/claude",
     );
-    expect(resolveClaudeBinary({}, () => false, "/h")).toBe("claude");
+    expect(resolveClaudeBinary({}, () => false, "/h", "linux")).toBe("claude");
+  });
+  it("looks for claude.exe on Windows, reading the Path spelling of the variable", () => {
+    const exe = "C:\\bin\\claude.exe";
+    const exists = (candidate: string) => candidate === exe;
+    expect(resolveClaudeBinary({ Path: "C:\\x;C:\\bin" }, exists, "C:\\h", "win32")).toBe(exe);
+    expect(resolveClaudeBinary({}, () => false, "C:\\h", "win32")).toBe("claude.exe");
   });
 });
 
 describe("chatWorkingDirectory", () => {
   it("lives under XDG_STATE_HOME or ~/.local/state", () => {
-    expect(chatWorkingDirectory({ XDG_STATE_HOME: "/s" }, "/h")).toBe("/s/claude-in-firefox/chat");
-    expect(chatWorkingDirectory({}, "/h")).toBe("/h/.local/state/claude-in-firefox/chat");
+    expect(chatWorkingDirectory({ XDG_STATE_HOME: "/s" }, "/h", "linux")).toBe(
+      "/s/claude-in-firefox/chat",
+    );
+    expect(chatWorkingDirectory({}, "/h", "linux")).toBe("/h/.local/state/claude-in-firefox/chat");
+  });
+  it("uses LOCALAPPDATA on Windows", () => {
+    const dir = chatWorkingDirectory({ LOCALAPPDATA: "C:\\L" }, "C:\\h", "win32");
+    expect(dir).toBe("C:\\L\\claude-in-firefox\\chat");
   });
 });

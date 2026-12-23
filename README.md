@@ -59,6 +59,7 @@ native messaging frames are capped at 1 MiB).
   **New chat** starts a fresh one; **Stop** interrupts the current turn.
 - **Where it runs.** Sessions live in `~/.local/state/claude-in-firefox/chat` (Claude Code's
   working directory, so no project's `CLAUDE.md` leaks in; `claude --resume` works from there).
+  (On Windows: `%LOCALAPPDATA%\claude-in-firefox\chat`.)
   The host finds `claude` on `PATH`, then in `~/.local/bin` and `~/.claude/local`; set
   `CLAUDE_IN_FIREFOX_CLAUDE_BIN` if yours lives elsewhere (Firefox started from a desktop launcher
   may have a shorter `PATH` than your terminal).
@@ -95,7 +96,7 @@ so name the tab you mean or let it open one with `tabs_create`.
 Claude Code / desktop app
    │  MCP over stdio
    ▼
-dist/mcp-server.js  ── JSON lines over a Unix socket ──▶  dist/native-host.js
+dist/mcp-server.js  ── JSON lines over a Unix socket* ─▶  dist/native-host.js
 (one per Claude session)       /run/user/<uid>/claude-in-firefox.sock   (spawned by Firefox,
         ▲                                                                  one per extension)
         │ MCP over stdio (sidebar chat)                      claude -p ◀────┤ stdin/stdout stream-json,
@@ -111,6 +112,8 @@ dist/mcp-server.js  ── JSON lines over a Unix socket ──▶  dist/native-
                                                                   content.js in each page
                                                                   outline/refs · pointer · keyboard · forms · eval
 ```
+
+\* On Windows the "socket" is the named pipe `\\.\pipe\claude-in-firefox-<user>`.
 
 The native host multiplexes any number of MCP servers onto the single extension connection,
 so several Claude Code sessions can share one Firefox. For the sidebar it also spawns one
@@ -132,6 +135,23 @@ cd claude-in-firefox
 to `~/.mozilla/native-messaging-hosts/claude_in_firefox.json` (pointing at this checkout) and
 registers the MCP server in Claude Code (user scope) as `claude-in-firefox`. Re-running it is
 safe. Pass `--no-mcp` to skip the Claude Code registration.
+
+### Windows
+
+Run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1` instead (`-NoMcp` skips the
+Claude Code registration). It does the same three steps, with the Windows equivalents:
+
+- the manifest goes to `%LOCALAPPDATA%\claude-in-firefox\claude_in_firefox.json` (UTF-8, no BOM)
+  and is registered under `HKCU\Software\Mozilla\NativeMessagingHosts\claude_in_firefox`;
+- the manifest points at `dist\native-host.cmd`, a launcher that `build.mjs` writes next to
+  `native-host.js` (Firefox runs the manifest path directly, so it cannot be a shell script);
+- the host and the MCP server talk over the named pipe `\\.\pipe\claude-in-firefox-<user>`
+  instead of a Unix socket (`CLAUDE_IN_FIREFOX_SOCKET` still overrides it);
+- sidebar chat sessions live in `%LOCALAPPDATA%\claude-in-firefox\chat`, and the host looks for
+  `claude.exe` on `PATH`, then in `~\.local\bin` and `~\.claude\local`.
+
+`scripts/check` and `scripts/e2e` are bash scripts: run them from Git Bash (the e2e suite has
+only been exercised on Linux).
 
 Then install the extension in Firefox, one of:
 

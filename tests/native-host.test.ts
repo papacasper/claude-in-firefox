@@ -53,12 +53,20 @@ describe("bridgeSocketPath", () => {
   it("prefers the explicit override, then /run/user/<uid>, then /tmp, ignoring XDG_RUNTIME_DIR", () => {
     const present = () => true;
     const absent = () => false;
-    expect(bridgeSocketPath({ CLAUDE_IN_FIREFOX_SOCKET: "/x/y.sock" }, 7, present)).toBe(
-      "/x/y.sock",
-    );
-    expect(bridgeSocketPath({ XDG_RUNTIME_DIR: "/elsewhere" }, 7, present)).toBe(
+    const user = { uid: 7, username: "u" };
+    expect(
+      bridgeSocketPath({ CLAUDE_IN_FIREFOX_SOCKET: "/x/y.sock" }, user, present, "linux"),
+    ).toBe("/x/y.sock");
+    expect(bridgeSocketPath({ XDG_RUNTIME_DIR: "/elsewhere" }, user, present, "linux")).toBe(
       "/run/user/7/claude-in-firefox.sock",
     );
-    expect(bridgeSocketPath({}, 7, absent)).toBe("/tmp/claude-in-firefox-7.sock");
+    expect(bridgeSocketPath({}, user, absent, "linux")).toBe("/tmp/claude-in-firefox-7.sock");
+  });
+  it("uses a per-user named pipe on Windows, still honouring the override", () => {
+    const none = () => false;
+    const user = { uid: -1, username: "Casper" };
+    expect(bridgeSocketPath({}, user, none, "win32")).toBe("\\\\.\\pipe\\claude-in-firefox-Casper");
+    const override = { CLAUDE_IN_FIREFOX_SOCKET: "\\\\.\\pipe\\test" };
+    expect(bridgeSocketPath(override, user, none, "win32")).toBe("\\\\.\\pipe\\test");
   });
 });

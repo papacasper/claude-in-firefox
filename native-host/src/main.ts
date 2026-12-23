@@ -73,7 +73,8 @@ function acceptClient(socket: Socket): void {
 
 function listen(socketPath: string): Server {
   try {
-    unlinkSync(socketPath);
+    // Named pipes (Windows) vanish with their last handle; only Unix sockets leave a file.
+    if (process.platform !== "win32") unlinkSync(socketPath);
   } catch {
     // no stale socket to remove
   }
